@@ -1,0 +1,67 @@
+name: Terraform Import Existing S3
+
+on:
+  workflow_dispatch:
+    inputs:
+      bucket_name:
+        description: "S3 Bucket name to import"
+        required: true
+
+env:
+  BUCKET_NAME: ${{ inputs.bucket_name }}
+  AWS_REGION: ap-south-1
+
+jobs:
+  terraform-import:
+    name: Import Existing S3 Bucket
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v3
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v2
+        with:
+          terraform_version: 1.8.2
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v3
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Generate dynamic tfvars
+        run: |
+          echo "{\"bucket_name\": \"${BUCKET_NAME}\", \"region\": \"${AWS_REGION}\"}" > terraform.auto.tfvars.json
+
+      - name: Terraform Init
+        run: terraform init
+
+      - name: Run Terraform Generate Import
+        id: generate
+        run: |
+          echo "Generating Terraform configuration for existing bucket..."
+          terraform generate import aws_s3_bucket.imported_bucket "${BUCKET_NAME}" > generated.tf
+          cat generated.tf
+          cp generated.tf main.tf
+
+      - name: Terraform Format & Validate
+        run: |
+          terraform fmt
+          terraform validate
+
+      - name: Terraform Plan to confirm no drift
+        run: terraform plan -no-color
+
+      - name: Commit and push generated Terraform config
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add main.tf
+          git commit -m "Add imported S3 bucket: ${{ env.BUCKET_NAME }}"
+          git push
