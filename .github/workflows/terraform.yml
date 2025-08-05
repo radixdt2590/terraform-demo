@@ -1,4 +1,4 @@
-name: Terraform Import Existing S3
+name: Terraform Import Existing S3 Bucket
 
 on:
   workflow_dispatch:
@@ -42,26 +42,13 @@ jobs:
       - name: Terraform Init
         run: terraform init
 
-      - name: Run Terraform Generate Import
-        id: generate
-        run: |
-          echo "Generating Terraform configuration for existing bucket..."
-          terraform generate import aws_s3_bucket.imported_bucket "${BUCKET_NAME}" > generated.tf
-          cat generated.tf
-          cp generated.tf main.tf
+      - name: Terraform Import
+        run: terraform import aws_s3_bucket.test-bucket "${BUCKET_NAME}"
 
       - name: Terraform Format & Validate
         run: |
-          terraform fmt
+          terraform fmt -check
           terraform validate
 
       - name: Terraform Plan to confirm no drift
         run: terraform plan -no-color
-
-      - name: Commit and push generated Terraform config
-        run: |
-          git config user.name github-actions
-          git config user.email github-actions@github.com
-          git add main.tf
-          git commit -m "Add imported S3 bucket: ${{ env.BUCKET_NAME }}"
-          git push
